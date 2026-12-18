@@ -1,4 +1,3 @@
-
 import streamlit as st
 import requests
 import pandas as pd
@@ -8,7 +7,7 @@ import pandas as pd
 # CONFIGURATION
 # =====================================
 
-API_URL = "http://127.0.0.1:8000"
+API_URL = "https://toolcalling-backend.onrender.com"
 
 st.set_page_config(
     page_title="AI Search & DB Assistant",
@@ -26,7 +25,6 @@ if "selected_table" not in st.session_state:
 
 
 def select_table(table_name):
-
     st.session_state.selected_table = table_name
 
 
@@ -57,60 +55,56 @@ def web_search_dialog():
     if st.button("Search", use_container_width=True):
 
         if not query.strip():
-
             st.warning("Please enter a search query.")
 
         else:
-
             try:
-
                 with st.spinner("Searching the web..."):
 
                     response = requests.post(
                         f"{API_URL}/search",
-                        json={
-                            "query": query
-                        },
+                        json={"query": query},
                         timeout=60
                     )
 
                 if response.status_code == 200:
 
                     result = response.json()
+                    search_results = result.get("result", [])
 
                     st.subheader("Search Results")
 
-                    for item in result["result"]:
+                    if search_results:
+                        for item in search_results:
 
-                        st.markdown(
-                            f"### {item['title']}"
-                        )
+                            st.markdown(
+                                f"### {item['title']}"
+                            )
 
-                        st.write(item["description"])
+                            st.write(item["description"])
 
-                        st.markdown(
-                            f"[Visit Website]({item['url']})"
-                        )
+                            st.markdown(
+                                f"[Visit Website]({item['url']})"
+                            )
 
-                        st.divider()
+                            st.divider()
 
-                    if not result["result"]:
+                    else:
                         st.info("No search results found.")
 
                 else:
-
-                    st.error(
-                        response.json().get(
+                    try:
+                        error_message = response.json().get(
                             "detail",
                             "Search failed"
                         )
-                    )
+                    except ValueError:
+                        error_message = response.text
+
+                    st.error(error_message)
 
             except requests.RequestException as e:
-
-                st.error(
-                    f"Backend connection error: {e}"
-                )
+                st.error(f"Backend connection error: {e}")
 
 
 # =====================================
@@ -120,7 +114,6 @@ def web_search_dialog():
 @st.dialog("Database Calling")
 def database_dialog():
 
-    # User condition
     condition = st.text_input(
         "Enter database retrieval condition",
         placeholder="Example: Find employees in IT department"
@@ -130,12 +123,7 @@ def database_dialog():
 
     st.subheader("Available Database Tables")
 
-    # =================================
-    # FETCH TABLES FROM SUPABASE
-    # =================================
-
     try:
-
         response = requests.get(
             f"{API_URL}/tables",
             timeout=30
@@ -143,26 +131,25 @@ def database_dialog():
 
         if response.status_code != 200:
 
-            st.error(
-                response.json().get(
+            try:
+                error_message = response.json().get(
                     "detail",
                     "Unable to retrieve database tables."
                 )
-            )
+            except ValueError:
+                error_message = response.text
 
+            st.error(error_message)
             return
 
         tables = response.json()["tables"]
 
         if not tables:
-
             st.warning("No database tables found.")
-
             return
 
         # Reset selection if the selected table no longer exists
         if st.session_state.selected_table not in tables:
-
             st.session_state.selected_table = next(iter(tables))
 
         st.caption(
@@ -176,9 +163,7 @@ def database_dialog():
 
         table_names = list(tables.keys())
 
-        columns = st.columns(
-            min(len(table_names), 3)
-        )
+        columns = st.columns(min(len(table_names), 3))
 
         for index, table_name in enumerate(table_names):
 
@@ -189,15 +174,12 @@ def database_dialog():
                 for column in table_columns
             )
 
-            tooltip = (
-                f"Available columns: {column_names}"
-            )
+            tooltip = f"Available columns: {column_names}"
 
             with columns[index % len(columns)]:
 
                 is_selected = (
-                    st.session_state.selected_table
-                    == table_name
+                    st.session_state.selected_table == table_name
                 )
 
                 st.button(
@@ -220,9 +202,7 @@ def database_dialog():
 
         if selected_table:
 
-            st.success(
-                f"Selected table: {selected_table}"
-            )
+            st.success(f"Selected table: {selected_table}")
 
             with st.expander(
                 f"View {selected_table} columns",
@@ -240,27 +220,19 @@ def database_dialog():
         # SUBMIT DATABASE QUERY
         # =================================
 
-        if st.button(
-            "Submit",
-            use_container_width=True
-        ):
+        if st.button("Submit", use_container_width=True):
 
             if not condition.strip():
 
-                st.warning(
-                    "Please enter a database condition."
-                )
+                st.warning("Please enter a database condition.")
 
             elif not selected_table:
 
-                st.warning(
-                    "Please select a database table."
-                )
+                st.warning("Please select a database table.")
 
             else:
 
                 try:
-
                     with st.spinner(
                         "LangChain is generating your SQL query..."
                     ):
@@ -300,39 +272,33 @@ def database_dialog():
                                 use_container_width=True
                             )
 
-                            st.success(
-                                result["message"]
-                            )
+                            st.success(result["message"])
 
                         else:
-
-                            st.info(
-                                "Data not available."
-                            )
+                            st.info("Data not available.")
 
                     else:
 
-                        error_message = response.json().get(
-                            "detail",
-                            "Database query failed."
-                        )
+                        try:
+                            error_message = response.json().get(
+                                "detail",
+                                "Database query failed."
+                            )
+                        except ValueError:
+                            error_message = response.text
 
-                        if "Data not available" in error_message:
+                        if "Data not available" in str(error_message):
                             st.info(error_message)
                         else:
                             st.error(error_message)
 
                 except requests.RequestException as e:
 
-                    st.error(
-                        f"Backend connection error: {e}"
-                    )
+                    st.error(f"Backend connection error: {e}")
 
     except requests.RequestException as e:
 
-        st.error(
-            f"Unable to connect to backend: {e}"
-        )
+        st.error(f"Unable to connect to backend: {e}")
 
 
 # =====================================
