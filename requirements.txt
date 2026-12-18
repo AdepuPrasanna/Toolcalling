@@ -1,0 +1,17 @@
+
+streamlit
+fastapi
+uvicorn
+requests
+pandas
+python-dotenv
+
+langchain
+langchain-core
+langchain-community
+langchain-groq
+
+sqlalchemy
+psycopg[binary]
+sqlglot
+ddgs
